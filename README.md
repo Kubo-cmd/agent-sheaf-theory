@@ -1,111 +1,124 @@
 # Agent Sheaf Theory
 
-Local-to-global reasoning for distributed agents — using sheaf cohomology to detect and measure inconsistencies in multi-agent knowledge.
+A small, finite, testable implementation of sheaf-style consistency for
+multi-agent systems.
 
-## The Problem
+The package makes two boundaries explicit:
 
-Multi-agent systems face a fundamental challenge: **how do local observations compose into global knowledge?**
+1. Agent observations use the concrete sheaf of functions. A section on an
+   open set `U` is a mapping whose keys are exactly the agents in `U`.
+   Restrictions filter that mapping to a smaller open set. Compatible local
+   sections glue to one unique mapping on their union.
+2. `compute_nerve_cohomology` computes the simplicial cohomology dimensions of
+   the selected cover's nerve with constant real coefficients. It does not
+   claim to compute cohomology of arbitrary Python-valued sections, and it does
+   not interpret data conflicts as cohomology classes.
 
-- Agent A sees temperature=20
-- Agent B sees temperature=20
-- Agent C sees temperature=25
-- A and B overlap, B and C overlap, but A and C don't directly communicate
+This distinction prevents pairwise mismatch counts from being mislabeled as
+Čech cohomology.
 
-Is there a global consensus? Where are the inconsistencies? How many "holes" exist in the distributed knowledge?
+## Install
 
-Standard approaches (voting, averaging, consensus algorithms) are ad-hoc. **Sheaf theory** provides the rigorous mathematical framework.
+```bash
+python -m pip install .
+```
 
-## The Math
+For development:
 
-A **sheaf** assigns data to open sets of a topological space, with restriction maps that satisfy the **gluing axiom**:
+```bash
+python -m pip install -e '.[dev]'
+pytest
+```
 
-> If local sections agree on all overlaps, they glue into a unique global section.
+Python 3.9 through 3.12 is supported.
 
-When gluing fails, **sheaf cohomology** measures the obstruction:
-
-- **H⁰** = global sections (consensus)
-- **H¹** = pairwise incompatibilities (communication gaps)
-- **H²** = higher-order obstructions (topological holes)
-
-## Usage
+## Function-valued local observations
 
 ```python
 from agent_sheaf_theory import AgentSheafSystem
 
-# Create agent network
-system = AgentSheafSystem({"A", "B", "C", "D"})
+system = AgentSheafSystem({"sensor-a", "sensor-b", "sensor-c"})
+system.add_neighborhood("left", {"sensor-a", "sensor-b"})
+system.add_neighborhood("right", {"sensor-b", "sensor-c"})
 
-# Define communication neighborhoods
-U = system.add_agent_neighborhood("U", {"A", "B"})
-V = system.add_agent_neighborhood("V", {"B", "C"})
-W = system.add_agent_neighborhood("W", {"C", "D"})
+system.add_local_observation(
+    "left", {"sensor-a": 10.0, "sensor-b": 20.0}
+)
+system.add_local_observation(
+    "right", {"sensor-b": 20.0, "sensor-c": 30.0}
+)
 
-# Agents make observations
-system.agent_observes(U, "temperature=20")
-system.agent_observes(V, "temperature=20")
-system.agent_observes(W, "temperature=25")
-
-# Share information on overlaps
-system.share_information(U, system.topology.intersection(U, V))
-system.share_information(V, system.topology.intersection(U, V))
-system.share_information(V, system.topology.intersection(V, W))
-system.share_information(W, system.topology.intersection(V, W))
-
-# Check consensus
-is_consistent = system.check_consensus([U, V, W])  # False
-
-# Measure inconsistency
-cohomology = system.measure_inconsistency([U, V, W])
-print(f"H0={cohomology.H0} (global sections)")
-print(f"H1={cohomology.H1} (obstructions)")
+system.share_information()
+report = system.measure_inconsistency()
+assert report.compatible
+assert system.achieve_consensus() == {
+    "sensor-a": 10.0,
+    "sensor-b": 20.0,
+    "sensor-c": 30.0,
+}
 ```
 
-## Why This Matters
+If overlap values differ, `measure_inconsistency()` returns a
+`CompatibilityReport` with structured conflicts. Missing restriction maps are
+reported separately from conflicting values. NumPy arrays are compared without
+ambiguous truth-value errors.
 
-1. **Formal consistency**: Gluing axiom provides rigorous consensus checking
-2. **Quantified inconsistency**: H¹ counts exactly how many communication gaps exist
-3. **Topology-aware**: Accounts for communication structure (who can talk to whom)
-4. **Obstruction detection**: Identifies where consensus is impossible
-5. **Universal**: Same framework works for sensor networks, distributed databases, federated learning
+## Cover-nerve cohomology
 
-## Demo
+```python
+from agent_sheaf_theory import Topology, compute_nerve_cohomology
 
-```bash
-python agent_sheaf_theory.py
+topology = Topology({"a", "b", "c"})
+cover = [
+    topology.add_open_set("U", {"a", "b"}),
+    topology.add_open_set("V", {"b", "c"}),
+    topology.add_open_set("W", {"a", "c"}),
+]
+
+result = compute_nerve_cohomology(topology, cover)
+assert (result.H0, result.H1, result.H2) == (1, 1, 0)
 ```
+
+The three sets have pairwise intersections but no triple intersection, so their
+nerve is a one-dimensional cycle. The implementation builds integer boundary
+matrices and computes their ranks exactly over the rational numbers:
+
+- `H0 = dim(C0) - rank(d1)`
+- `H1 = dim(C1) - rank(d1) - rank(d2)`
+- `H2 = dim(C2) - rank(d2) - rank(d3)`
+
+The legacy `compute_cech_cohomology(sheaf, cover)` entry point delegates to the
+same explicitly labeled cover-nerve computation.
+
+## Guarantees and limits
+
+- `OpenSet` identity is determined by elements, not display names.
+- Added sets generate finite union/intersection closure automatically.
+- Sections and restrictions must use registered opens and valid subset maps.
+- Gluing is implemented only for mapping-valued function sections.
+- User-defined restriction maps are not automatically certified for all
+  presheaf identity/composition laws.
+- Compatibility is a data diagnostic, not a cohomology calculation.
+- Cohomology is limited to the cover nerve with constant real coefficients.
+- Boundary-matrix rank is exact over the rational numbers.
+- `CechCocycle` accepts an explicit cover for complete-edge validation; when
+  omitted, its cover vertices are inferred from the supplied edge support.
+
+The module does not yet implement derived-functor sheaf cohomology or arbitrary
+linear restriction maps.
 
 ## Tests
 
+The test suite includes adversarial cases for aliases, topology closure,
+foreign opens, invalid subset restrictions, candidate-versus-stored sections,
+NumPy equality, missing restrictions, invalid gluing domains, empty and
+duplicate covers, disconnected nerves, cycles, filled triangles, malformed
+cocycles, and agent-domain validation.
+
 ```bash
-pip install pytest
-python -m pytest tests/ -v
+pytest -q
 ```
 
 ## License
 
 MIT
-
-## Related
-
-- [agent-memory-topology](https://github.com/Kubo-cmd/agent-memory-topology) — Persistent homology
-- [agent-wasserstein-geometry](https://github.com/Kubo-cmd/agent-wasserstein-geometry) — Optimal transport
-- [agent-information-geometry](https://github.com/Kubo-cmd/agent-information-geometry) — Fisher information
-- [agent-category-theory](https://github.com/Kubo-cmd/agent-category-theory) — Composition framework
-
-## Agent Math Series
-
-Part of a 12-repo series applying advanced mathematics to agent systems:
-
-- [agent-category-theory](https://github.com/Kubo-cmd/agent-category-theory) - Composition algebra
-- [agent-lie-groups](https://github.com/Kubo-cmd/agent-lie-groups) - Continuous symmetry
-- [agent-knot-theory](https://github.com/Kubo-cmd/agent-knot-theory) - Entanglement invariants
-- [agent-tqft](https://github.com/Kubo-cmd/agent-tqft) - Topological QFT
-- [agent-operad-theory](https://github.com/Kubo-cmd/agent-operad-theory) - Multi-input composition
-- [agent-homotopy-type-theory](https://github.com/Kubo-cmd/agent-homotopy-type-theory) - Identity types
-- [agent-topos-theory](https://github.com/Kubo-cmd/agent-topos-theory) - Logic and geometry
-- [agent-sheaf-theory](https://github.com/Kubo-cmd/agent-sheaf-theory) - Local-to-global data
-- [agent-representation-theory](https://github.com/Kubo-cmd/agent-representation-theory) - Symmetry representations
-- [agent-information-geometry](https://github.com/Kubo-cmd/agent-information-geometry) - Fisher information
-- [agent-wasserstein-geometry](https://github.com/Kubo-cmd/agent-wasserstein-geometry) - Optimal transport
-- [agent-memory-topology](https://github.com/Kubo-cmd/agent-memory-topology) - Persistent homology
-

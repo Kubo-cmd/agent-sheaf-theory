@@ -1,30 +1,51 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-sheaf-theory"
-version = "0.1.0"
-description = "Sheaf cohomology for distributed agent consistency"
+version = "0.2.0"
+description = "Finite sheaf consistency and cover-nerve cohomology for multi-agent systems"
 readme = "README.md"
 requires-python = ">=3.9"
-license = {text = "MIT"}
+license = "MIT"
 authors = [{name = "Kubo100x"}]
-keywords = ["agent", "sheaf-theory", "cohomology", "distributed-systems", "consensus"]
+keywords = ["sheaf-theory", "multi-agent-systems", "topology", "cohomology"]
 classifiers = [
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Mathematics",
 ]
 dependencies = ["numpy>=1.21.0"]
 
+[project.optional-dependencies]
+dev = [
+    "build>=1.2",
+    "pytest>=7.0",
+    "ruff>=0.12",
+    "twine>=5.0",
+]
+
 [project.urls]
 Homepage = "https://github.com/Kubo-cmd/agent-sheaf-theory"
+Repository = "https://github.com/Kubo-cmd/agent-sheaf-theory"
+Issues = "https://github.com/Kubo-cmd/agent-sheaf-theory/issues"
 
-[tool.setuptools.packages.find]
-include = ["agent_sheaf_theory*"]
+[tool.setuptools]
+py-modules = ["agent_sheaf_theory"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "SIM"]
