@@ -9,7 +9,7 @@ description = "Sheaf cohomology for distributed agent consistency"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
-authors = [{name = "Kubo100x"}]
+authors = [{name = "kubo"}]
 keywords = ["agent", "sheaf-theory", "cohomology", "distributed-systems", "consensus"]
 classifiers = [
     "Development Status :: 4 - Beta",
